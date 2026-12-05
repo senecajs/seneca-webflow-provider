@@ -34,3 +34,17 @@ history.
   by full name.
 * `repository.url` uses `git+https`, `publishConfig` sets public access, and
   the package includes `CHANGES.md`.
+* Tests run on the Node.js test runner (`node:test`) with
+  `node:assert/strict` instead of jest 29. The test file is JavaScript and
+  loads the plugin from `dist/`, as before, so `npm test` runs it directly;
+  build first. The 6 tests are the same. `toEqual` is `equal` or
+  `deepEqual`, `toMatchObject` is `partialDeepStrictEqual`, `toContain` on a
+  string checks that it is a string that includes the part, `toBeNull` is
+  `equal` to `null`, and `toBeDefined` is `notEqual` to `undefined`. The
+  SDK's `WebflowClient` export is replaced with `mock.getter` from
+  `node:test` instead of `jest.mock`, before the plugin loads. `npm test`
+  prints a coverage report of `src/` through the source maps of `dist/`,
+  with no threshold. `test-nocov` runs the tests without it. jest,
+  `@types/jest`, esbuild, esbuild-jest, `jest.config.js` and the
+  `test-watch` script are removed, and `tsconfig.json` no longer names the
+  jest types. The repository has an `.nvmrc` that selects Node.js 24.

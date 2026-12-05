@@ -1,5 +1,8 @@
 /* Copyright © 2022 Seneca Project Contributors, MIT License. */
 
+const { describe, test, before, after, mock: nodeMock } = require('node:test')
+const assert = require('node:assert/strict')
+
 const Fs = require('node:fs')
 const Http = require('node:http')
 
@@ -56,18 +59,18 @@ let mock = null
 
 // The plugin has no option for the API host, so the test adds the
 // environment option of the SDK (its base URL) to the client that the
-// plugin creates. The plugin still passes its own access token.
+// plugin creates. The plugin still passes its own access token. The plugin
+// reads WebflowClient from the SDK module when it loads, so the export is
+// replaced before the plugin is required.
 const mockClients = []
-jest.mock('webflow-api', () => {
-  const actual = jest.requireActual('webflow-api')
-  class WebflowClient extends actual.WebflowClient {
-    constructor(options) {
-      super(mock ? { ...options, environment: mock.url } : options)
-      mockClients.push(this)
-    }
+const WebflowApi = require('webflow-api')
+class WebflowClient extends WebflowApi.WebflowClient {
+  constructor(options) {
+    super(mock ? { ...options, environment: mock.url } : options)
+    mockClients.push(this)
   }
-  return { ...actual, WebflowClient }
-})
+}
+nodeMock.getter(WebflowApi, 'WebflowClient', () => WebflowClient)
 
 const Seneca = require('seneca')
 const SenecaMsgTest = require('seneca-msg-test')
@@ -78,13 +81,13 @@ const WebflowProviderDoc = require('../dist/WebflowProvider-doc')
 
 const BasicMessages = require('./basic.messages.js')
 
-beforeAll(async () => {
+before(async () => {
   if (!LIVE) {
     mock = await makeMockWebflowApi()
   }
 })
 
-afterAll(async () => {
+after(async () => {
   if (mock) {
     await mock.close()
   }
@@ -92,17 +95,18 @@ afterAll(async () => {
 
 describe('webflow-provider', () => {
   test('happy', async () => {
-    expect(WebflowProvider).toBeDefined()
-    expect(WebflowProviderDoc).toBeDefined()
+    assert.notEqual(WebflowProvider, undefined)
+    assert.notEqual(WebflowProviderDoc, undefined)
 
     const seneca = await makeSeneca()
 
-    expect(
-      await seneca.post('sys:provider,provider:webflow,get:info')
-    ).toMatchObject({
-      ok: true,
-      name: 'webflow',
-    })
+    assert.partialDeepStrictEqual(
+      await seneca.post('sys:provider,provider:webflow,get:info'),
+      {
+        ok: true,
+        name: 'webflow',
+      }
+    )
 
     await seneca.close()
   })
@@ -119,23 +123,23 @@ describe('webflow-provider', () => {
 
     // does this:   const sites = await webflow.sites();
     const list = await seneca.entity('provider/webflow/site').list$()
-    expect(list.length > 0).toBeTruthy()
+    assert.ok(list.length > 0)
 
     const site0 = await seneca
       .entity('provider/webflow/site')
       .load$(Config.site0.id)
-    expect(site0.id).toEqual(Config.site0.id)
+    assert.equal(site0.id, Config.site0.id)
     if (Config.site0.shortName) {
-      expect(site0.shortName).toContain(Config.site0.shortName)
+      assertIncludes(site0.shortName, Config.site0.shortName)
     }
 
     if (mock) {
       // Webflow answers an unknown site with 404, which the plugin turns
       // into a null load.
-      expect(await seneca.entity('provider/webflow/site')
-        .load$('5f0c0ffee0000000000000b0')).toBeNull()
+      assert.equal(await seneca.entity('provider/webflow/site')
+        .load$('5f0c0ffee0000000000000b0'), null)
 
-      expect(mock.calls.map((c) => c.method + ' ' + c.path)).toEqual([
+      assert.deepEqual(mock.calls.map((c) => c.method + ' ' + c.path), [
         'GET /v2/sites',
         'GET /v2/sites/' + MOCK_SITE0_ID,
         'GET /v2/sites/5f0c0ffee0000000000000b0',
@@ -152,22 +156,23 @@ describe('webflow-provider', () => {
     const list = await seneca
       .entity('provider/webflow/collection')
       .list$({ site_id: Config.site0.id })
-    expect(list.length > 0).toBeTruthy()
+    assert.ok(list.length > 0)
 
 
     const collection0 = await seneca
       .entity('provider/webflow/collection')
       .load$(Config.site0.collections.collection0.id)
 
-    expect(collection0.id).toEqual(Config.site0.collections.collection0.id)
+    assert.equal(collection0.id, Config.site0.collections.collection0.id)
     if (Config.site0.collections.collection0.slug) {
-      expect(collection0.slug).toContain(
+      assertIncludes(
+        collection0.slug,
         Config.site0.collections.collection0.slug
       )
     }
 
     if (mock) {
-      expect(mock.calls.map((c) => c.method + ' ' + c.path)).toEqual([
+      assert.deepEqual(mock.calls.map((c) => c.method + ' ' + c.path), [
         'GET /v2/sites/' + MOCK_SITE0_ID + '/collections',
         'GET /v2/collections/' + MOCK_COLLECTION0_ID,
       ])
@@ -183,7 +188,7 @@ describe('webflow-provider', () => {
     const list = await seneca
       .entity('provider/webflow/colitem')
       .list$({ collection_id: Config.site0.collections.collection0.id })
-    expect(list.length > 0).toBeTruthy()
+    assert.ok(list.length > 0)
 
 
     let q = {
@@ -193,24 +198,27 @@ describe('webflow-provider', () => {
 
     const item0 = await seneca.entity('provider/webflow/colitem').load$(q)
 
-    expect(item0.id).toContain(
+    assertIncludes(
+      item0.id,
       Config.site0.collections.collection0.items.item0.id
     )
 
     if (mock) {
       // Three items with a page size of two: the plugin reads two pages.
-      expect(list.map((item) => item.id)).toEqual([
+      assert.deepEqual(list.map((item) => item.id), [
         MOCK_ITEM0_ID, '580e64008c9a982ac9b8b755', '580e64008c9a982ac9b8b756'
       ])
-      expect(item0.fieldData.name).toEqual('Mock Item 0')
+      assert.equal(item0.fieldData.name, 'Mock Item 0')
 
-      expect(mock.calls.map((c) => c.method + ' ' + c.path + c.search))
-        .toEqual([
+      assert.deepEqual(
+        mock.calls.map((c) => c.method + ' ' + c.path + c.search),
+        [
           'GET /v2/collections/' + MOCK_COLLECTION0_ID + '/items?offset=0',
           'GET /v2/collections/' + MOCK_COLLECTION0_ID + '/items?offset=2',
           'GET /v2/collections/' + MOCK_COLLECTION0_ID + '/items/' +
           MOCK_ITEM0_ID,
-        ])
+        ]
+      )
     }
 
     await seneca.close()
@@ -240,6 +248,16 @@ describe('webflow-provider', () => {
     await Maintain({ exclude })
   })
 })
+
+// What jest's toContain checked on a string: text is a string that
+// includes part.
+function assertIncludes(text, part) {
+  assert.equal(typeof text, 'string')
+  assert.ok(
+    text.includes(part),
+    JSON.stringify(text) + ' does not include ' + JSON.stringify(part)
+  )
+}
 
 async function makeSeneca() {
   const seneca = Seneca({ legacy: false })

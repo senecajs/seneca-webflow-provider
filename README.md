@@ -79,9 +79,19 @@ The [Senecajs org][] encourages open participation. If you feel you can help in 
 
 ### Running tests
 
+The tests run on the Node.js test runner (`node:test`) with
+`node:assert/strict`, on Node.js 24 or later (`.nvmrc` selects 24):
+
 ```sh
-npm run test
+npm install
+npm run build
+npm test
 ```
+
+The tests load the plugin from `dist/`, so build first. `npm test`
+prints a coverage report of `src/`, through the source maps. Run the
+tests whose names match a pattern with
+`TEST_PATTERN='happy' npm run test-some`.
 
 ## Background
 
