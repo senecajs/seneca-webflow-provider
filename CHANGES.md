@@ -48,3 +48,8 @@ history.
   `@types/jest`, esbuild, esbuild-jest, `jest.config.js` and the
   `test-watch` script are removed, and `tsconfig.json` no longer names the
   jest types. The repository has an `.nvmrc` that selects Node.js 24.
+* Known security advisories: `npm audit` reports `qs` (moderate), through
+  `webflow-api` 2. The faults are in parsing query strings and in writing
+  arrays with commas. `webflow-api` only writes query strings, and repeats
+  the name for each item of an array. A later release will move to
+  `webflow-api` 3.
